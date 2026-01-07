@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3位數猜數字 (1A2B) + AI</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+        }
+        .history-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .history-scroll::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+            border-radius: 4px;
+        }
+        .history-scroll::-webkit-scrollbar-thumb {
+            background: #c7c7c7; 
+            border-radius: 4px;
+        }
+        .history-scroll::-webkit-scrollbar-thumb:hover {
+            background: #a0a0a0; 
+        }
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+        /* AI Thinking Animation */
+        .typing-dot {
+            animation: typing 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Game Container -->
+    <div class="glass-panel w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[90vh] md:h-auto md:max-h-[850px] relative">
+        
+        <!-- Header -->
+        <div class="bg-indigo-600 text-white p-5 text-center shadow-md relative z-10">
+            <h1 class="text-2xl font-bold tracking-wider flex justify-center items-center gap-2">
+                <i class="fa-solid fa-brain"></i> 猜數字 1A2B <span class="text-xs bg-yellow-400 text-indigo-900 px-2 py-0.5 rounded-full">AI版</span>
+            </h1>
+            <button onclick="toggleRules()" class="absolute top-5 right-5 text-white hover:text-indigo-200 transition">
+                <i class="fa-regular fa-circle-question text-xl"></i>
+            </button>
+        </div>
+
+        <!-- Rules Modal -->
+        <div id="rulesPanel" class="hidden bg-yellow-50 border-b border-yellow-200 p-4 text-sm text-yellow-800 absolute top-[70px] w-full z-20 shadow-lg">
+            <p class="font-bold mb-1">規則說明：</p>
+            <ul class="list-disc list-inside space-y-1">
+                <li>輸入 3 個 0-9 之間的數字 (不重複)。</li>
+                <li><span class="font-bold text-green-600">A</span>：數字對且位置對。</li>
+                <li><span class="font-bold text-orange-500">B</span>：數字對但位置錯。</li>
+                <li><span class="font-bold text-purple-600">✨ AI 功能</span>：可以求救或看賽評。</li>
+            </ul>
+            <button onclick="toggleRules()" class="mt-2 text-xs text-yellow-700 underline">關閉</button>
+        </div>
+
+        <!-- AI Assistant Area (New) -->
+        <div id="aiArea" class="bg-gradient-to-r from-purple-50 to-indigo-50 p-3 border-b border-indigo-100 min-h-[60px] flex items-center justify-center relative">
+            <div id="aiContent" class="text-sm text-indigo-800 font-medium text-center w-full px-8">
+                <!-- AI Message will appear here -->
+                <span class="opacity-70"><i class="fa-solid fa-robot mr-1"></i> AI 正在觀察你的比賽...</span>
+            </div>
+            <!-- Toggle AI Mode Button -->
+            <button onclick="askForHint()" id="hintBtn" class="absolute right-2 top-1/2 -translate-y-1/2 bg-white p-2 rounded-full shadow text-indigo-600 hover:text-purple-600 hover:bg-purple-50 transition border border-indigo-100" title="求救軍師">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </button>
+        </div>
+
+        <!-- Game Area -->
+        <div class="flex-1 flex flex-col p-6 overflow-hidden relative">
+            
+            <!-- Status/Message -->
+            <div id="statusMessage" class="text-center text-gray-500 mb-4 h-6 text-sm font-medium">
+                請輸入你的猜測...
+            </div>
+
+            <!-- Input Section -->
+            <div class="flex gap-2 mb-6">
+                <input type="tel" id="guessInput" maxlength="3" placeholder="123" 
+                    class="flex-1 text-center text-3xl font-bold tracking-[0.5em] py-3 border-2 border-indigo-100 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition text-gray-700 bg-gray-50 placeholder-gray-300"
+                    onkeypress="handleKeyPress(event)">
+                <button onclick="makeGuess()" id="guessBtn"
+                    class="bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition transform active:scale-95 flex items-center justify-center">
+                    猜!
+                </button>
+            </div>
+
+            <!-- History Header -->
+            <div class="flex justify-between items-center text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 px-2">
+                <span>猜測歷史</span>
+                <span id="attemptCount">0 次嘗試</span>
+            </div>
+
+            <!-- History List (Scrollable) -->
+            <div id="historyList" class="flex-1 overflow-y-auto history-scroll space-y-2 pr-1 pb-2">
+                <div class="text-center text-gray-300 mt-10 text-sm italic empty-state">
+                    還沒有猜測紀錄
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Footer / Controls -->
+        <div class="p-4 border-t border-gray-100 bg-gray-50 flex justify-between items-center">
+            <button onclick="revealAnswer()" class="text-gray-400 hover:text-red-500 text-sm font-medium transition flex items-center gap-1">
+                <i class="fa-solid fa-eye"></i> 偷看答案
+            </button>
+            <button onclick="initGame()" class="bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 font-semibold py-2 px-4 rounded-lg shadow-sm transition text-sm flex items-center gap-2">
+                <i class="fa-solid fa-rotate-right"></i> 重來
+            </button>
+        </div>
+
+    </div>
+
+    <!-- Celebration Overlay (Hidden) -->
+    <div id="winOverlay" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl text-center max-w-sm mx-4 transform transition-all scale-110 relative overflow-hidden">
+            <!-- Confetti effect can be added here -->
+            <div class="text-6xl mb-4 animate-bounce">🎉</div>
+            <h2 class="text-3xl font-bold text-indigo-700 mb-2">恭喜答對！</h2>
+            <p class="text-gray-600 mb-6">答案就是 <span id="finalAnswer" class="font-bold text-indigo-600 text-xl"></span></p>
+            
+            <!-- AI Final Comment -->
+            <div id="aiFinalComment" class="bg-purple-50 p-3 rounded-lg text-sm text-purple-800 mb-6 italic">
+                <i class="fa-solid fa-spinner fa-spin"></i> AI 正在撰寫評語...
+            </div>
+
+            <p class="text-gray-500 text-sm mb-6">你總共猜了 <span id="finalAttempts" class="font-bold text-gray-800"></span> 次</p>
+            <button onclick="initGame()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-lg transition">
+                再玩一次
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Game Variables ---
+        let secretCode = "";
+        let attempts = 0;
+        let isGameOver = false;
+        let guessHistory = []; // Store history for AI context
+
+        // --- Gemini API Configuration ---
+        const apiKey = ""; // System provides this at runtime
+        const MODEL_NAME = "gemini-2.5-flash-preview-09-2025"; 
+
+        // Initialize game
+        window.onload = initGame;
+
+        function initGame() {
+            secretCode = generateSecretCode();
+            attempts = 0;
+            isGameOver = false;
+            guessHistory = [];
+            
+            // UI Reset
+            document.getElementById('guessInput').value = '';
+            document.getElementById('guessInput').disabled = false;
+            document.getElementById('guessInput').focus();
+            document.getElementById('guessBtn').disabled = false;
+            document.getElementById('historyList').innerHTML = '<div class="text-center text-gray-300 mt-10 text-sm italic empty-state">還沒有猜測紀錄</div>';
+            document.getElementById('attemptCount').textContent = '0 次嘗試';
+            document.getElementById('statusMessage').textContent = '請輸入你的猜測...';
+            document.getElementById('statusMessage').className = 'text-center text-gray-500 mb-4 h-6 text-sm font-medium';
+            document.getElementById('winOverlay').classList.add('hidden');
+            
+            // AI UI Reset
+            document.getElementById('aiContent').innerHTML = '<span class="opacity-70"><i class="fa-solid fa-robot mr-1"></i> AI 正在觀察你的比賽...</span>';
+            document.getElementById('hintBtn').disabled = false;
+            document.getElementById('hintBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+
+            console.log("Secret Code (shh):", secretCode);
+        }
+
+        function generateSecretCode() {
+            let digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+            let code = "";
+            for (let i = 0; i < 3; i++) {
+                const randomIndex = Math.floor(Math.random() * digits.length);
+                code += digits[randomIndex];
+                digits.splice(randomIndex, 1);
+            }
+            return code;
+        }
+
+        function toggleRules() {
+            const panel = document.getElementById('rulesPanel');
+            panel.classList.toggle('hidden');
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') makeGuess();
+        }
+
+        function validateInput(input) {
+            if (input.length !== 3) return "請輸入 3 個數字";
+            if (!/^\d+$/.test(input)) return "只能輸入數字";
+            if (new Set(input).size !== input.length) return "數字不能重複";
+            return null;
+        }
+
+        async function makeGuess() {
+            if (isGameOver) return;
+
+            const inputEl = document.getElementById('guessInput');
+            const val = inputEl.value;
+            const messageEl = document.getElementById('statusMessage');
+
+            const error = validateInput(val);
+            if (error) {
+                messageEl.textContent = error;
+                messageEl.className = "text-center text-red-500 mb-4 h-6 text-sm font-bold shake";
+                setTimeout(() => messageEl.classList.remove('shake'), 500);
+                return;
+            }
+
+            attempts++;
+            const result = checkAB(secretCode, val);
+            
+            // Record history
+            guessHistory.push({ guess: val, result: `${result.a}A${result.b}B` });
+            
+            addToHistory(val, result);
+            
+            document.getElementById('attemptCount').textContent = `${attempts} 次嘗試`;
+            inputEl.value = '';
+            inputEl.focus();
+
+            if (result.a === 3) {
+                gameWin();
+            } else {
+                messageEl.textContent = "繼續加油！";
+                messageEl.className = "text-center text-indigo-500 mb-4 h-6 text-sm font-medium";
+                
+                // Trigger AI Commentary occasionally (e.g., every 3 guesses or if result is good)
+                if (attempts % 3 === 0 || result.a >= 2 || (result.a === 0 && result.b === 0)) {
+                    getAICommentary(val, result);
+                }
+            }
+        }
+
+        function checkAB(secret, guess) {
+            let a = 0;
+            let b = 0;
+            for (let i = 0; i < 3; i++) {
+                if (guess[i] === secret[i]) a++;
+                else if (secret.includes(guess[i])) b++;
+            }
+            return { a, b };
+        }
+
+        function addToHistory(guess, result) {
+            const list = document.getElementById('historyList');
+            const emptyState = list.querySelector('.empty-state');
+            if (emptyState) emptyState.remove();
+
+            let badgeClass = "bg-gray-200 text-gray-700";
+            if (result.a === 3) badgeClass = "bg-green-500 text-white";
+            else if (result.a > 0) badgeClass = "bg-indigo-100 text-indigo-700 border border-indigo-200";
+            else if (result.b > 0) badgeClass = "bg-orange-100 text-orange-700 border border-orange-200";
+
+            const item = document.createElement('div');
+            item.className = "flex justify-between items-center bg-white p-3 rounded-lg border border-gray-100 shadow-sm animate-[fadeIn_0.3s_ease-out]";
+            item.innerHTML = `
+                <span class="font-mono text-lg font-bold text-gray-800 tracking-widest pl-2">${guess}</span>
+                <span class="${badgeClass} px-3 py-1 rounded-full text-sm font-bold shadow-sm min-w-[70px] text-center">
+                    ${result.a}A ${result.b}B
+                </span>
+            `;
+            list.insertBefore(item, list.firstChild);
+        }
+
+        function gameWin() {
+            isGameOver = true;
+            document.getElementById('guessInput').disabled = true;
+            document.getElementById('guessBtn').disabled = true;
+            document.getElementById('statusMessage').textContent = "恭喜過關！";
+            document.getElementById('statusMessage').className = "text-center text-green-600 mb-4 h-6 text-lg font-bold";
+            
+            document.getElementById('finalAnswer').textContent = secretCode;
+            document.getElementById('finalAttempts').textContent = attempts;
+            document.getElementById('winOverlay').classList.remove('hidden');
+
+            // Generate Victory Message
+            generateVictoryMessage();
+        }
+
+        function revealAnswer() {
+            if(isGameOver) return;
+            if(!confirm("確定要放棄並看答案嗎？")) return;
+            
+            isGameOver = true;
+            document.getElementById('guessInput').disabled = true;
+            document.getElementById('guessBtn').disabled = true;
+            document.getElementById('statusMessage').textContent = `答案是: ${secretCode}`;
+            document.getElementById('statusMessage').className = "text-center text-red-500 mb-4 h-6 text-lg font-bold";
+            
+            const list = document.getElementById('historyList');
+             const item = document.createElement('div');
+            item.className = "flex justify-center items-center bg-red-50 p-3 rounded-lg border border-red-100 text-red-500 font-bold text-sm";
+            item.innerHTML = `遊戲結束 - 答案: ${secretCode}`;
+            list.insertBefore(item, list.firstChild);
+        }
+
+        // --- GEMINI AI FUNCTIONS ---
+
+        async function callGeminiAPI(promptText) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`;
+            
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: promptText }] }]
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API Error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                return data.candidates[0].content.parts[0].text;
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                return null;
+            }
+        }
+
+        // Feature 1: Get Hint
+        async function askForHint() {
+            if (isGameOver) return;
+            if (guessHistory.length === 0) {
+                showAIResponse("請先猜一個數字，我才能幫你分析！");
+                return;
+            }
+
+            setAILoading(true);
+            const historyStr = guessHistory.map(h => `${h.guess} (${h.result})`).join(", ");
+            const prompt = `
+                你是 1A2B 猜數字遊戲的 AI 軍師。
+                正確答案是: ${secretCode}。
+                玩家的猜測紀錄: ${historyStr}。
+                
+                請根據紀錄給玩家一個"提示"。
+                規則：
+                1. 絕對不要直接說出答案。
+                2. 可以提示某個數字"可能存在"或"肯定不存在"。
+                3. 可以提示某個位置可能是什麼數字。
+                4. 用繁體中文，語氣像是聰明的謀士，稍微幽默一點。
+                5. 字數在 40 字以內。
+            `;
+
+            const reply = await callGeminiAPI(prompt);
+            setAILoading(false);
+            if (reply) showAIResponse(reply);
+            else showAIResponse("軍師暫時離線了...(網路錯誤)");
+        }
+
+        // Feature 2: Commentary (Auto triggered)
+        async function getAICommentary(currentGuess, result) {
+            setAILoading(true);
+            const prompt = `
+                你是 1A2B 猜數字遊戲的毒舌賽評。
+                正確答案是: ${secretCode}。
+                玩家剛剛猜了: ${currentGuess}，結果是 ${result.a}A${result.b}B。
+                目前共猜了 ${attempts} 次。
+                
+                請給出一句短評。
+                規則：
+                1. 如果猜得很爛 (0A0B)，就嘲諷一下。
+                2. 如果很接近 (2A, 3B等)，就鼓勵一下。
+                3. 用繁體中文，語氣活潑。
+                4. 字數在 20 字以內。
+            `;
+
+            const reply = await callGeminiAPI(prompt);
+            setAILoading(false);
+            if (reply) showAIResponse(reply);
+        }
+
+        // Feature 3: Victory Message
+        async function generateVictoryMessage() {
+            const aiDiv = document.getElementById('aiFinalComment');
+            const prompt = `
+                玩家猜對了數字 ${secretCode}！
+                總共用了 ${attempts} 次嘗試。
+                請給玩家一句恭喜的話。
+                如果次數少於 5 次，稱讚他是天才。
+                如果次數多於 10 次，說他終於猜對了。
+                用繁體中文。
+            `;
+            
+            const reply = await callGeminiAPI(prompt);
+            if (reply) {
+                aiDiv.innerHTML = `<i class="fa-solid fa-quote-left text-purple-300 mr-2"></i>${reply}<i class="fa-solid fa-quote-right text-purple-300 ml-2"></i>`;
+            } else {
+                aiDiv.textContent = "恭喜你贏了！(AI 暫時無法連線)";
+            }
+        }
+
+        // --- AI UI Helpers ---
+
+        function setAILoading(isLoading) {
+            const content = document.getElementById('aiContent');
+            const btn = document.getElementById('hintBtn');
+            
+            if (isLoading) {
+                content.innerHTML = `
+                    <div class="flex items-center justify-center gap-1">
+                        <span class="text-indigo-400">AI 思考中</span>
+                        <div class="w-1.5 h-1.5 bg-indigo-400 rounded-full typing-dot"></div>
+                        <div class="w-1.5 h-1.5 bg-indigo-400 rounded-full typing-dot"></div>
+                        <div class="w-1.5 h-1.5 bg-indigo-400 rounded-full typing-dot"></div>
+                    </div>`;
+                btn.disabled = true;
+                btn.classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                btn.disabled = false;
+                btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function showAIResponse(text) {
+            const content = document.getElementById('aiContent');
+            // Parse markdown locally if needed, but for short text just standard is fine. 
+            // Using marked.parse only if complex, here simple text is safer for layout.
+            content.innerHTML = `<span class="animate-[fadeIn_0.5s_ease-out]"><i class="fa-solid fa-robot mr-1 text-purple-500"></i> ${text}</span>`;
+        }
+
+    </script>
+</body>
+</html>
